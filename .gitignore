@@ -1,0 +1,42 @@
+# ===== 你的私人数据（绝对不要传上去）=====
+memory.jsonl
+index.jsonl
+vectors.jsonl
+summary.jsonl
+summary_mark.txt
+setting.json
+samples.json
+affection.txt
+affection.log
+summary.log
+server_err.log
+server_out.log
+config.txt
+
+# ===== 工作笔记（里面有本机地址和密码，绝对不要传）=====
+项目状态.md
+
+# ===== 清空记忆时的备份（里面是聊天记录）=====
+backup/
+
+# ===== 旧备份 =====
+*.bak-*
+*.bak
+
+# ===== 手机访问的密码（相当于你家门钥匙）=====
+auth.txt
+
+# ===== 调试截图 =====
+shot-*.png
+
+# ===== 编译产物 =====
+Qi.exe
+She.exe
+*.pdb
+*.log
+
+# ===== 系统文件 =====
+Thumbs.db
+desktop.ini
+# 关系解锁状态
+unlocked.txt
