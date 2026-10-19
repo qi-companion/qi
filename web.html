@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>她</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#14161a;color:#ededed;
+  font-family:"Microsoft YaHei UI","PingFang SC","Helvetica Neue",Arial,sans-serif}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#head{flex:0 0 auto;display:flex;align-items:center;padding:10px 14px;background:#1a1d22;border-bottom:1px solid #252a32}
+#name{font-size:16px;font-weight:600;line-height:1.3}
+#state{font-size:11px;color:#6e7681;line-height:1.3}
+#out{margin-left:auto;background:#2c3138;color:#c9cdd4;border:0;border-radius:6px;padding:7px 13px;font-size:12px;font-family:inherit}
+#list{flex:1 1 auto;overflow-y:auto;padding:14px 12px 18px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#list::-webkit-scrollbar{display:none;width:0}
+.row{display:flex}
+.row.me{justify-content:flex-end}
+.bubble{max-width:78%;padding:10px 13px;border-radius:14px;font-size:15px;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.row.me .bubble{background:#3a6ea5;color:#fff;border-bottom-right-radius:4px}
+.row.her .bubble{background:#22262d;color:#ededed;border-bottom-left-radius:4px}
+.bubble.typing{color:#6e7681;font-style:italic}
+#bar{flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:9px 12px;
+  padding-bottom:calc(9px + env(safe-area-inset-bottom));background:#1a1d22;border-top:1px solid #252a32}
+#in{flex:1 1 auto;resize:none;background:#22262d;color:#ededed;border:1px solid #333944;border-radius:10px;
+  padding:11px 12px;font-size:15px;font-family:inherit;line-height:1.4;max-height:110px;outline:none;
+  height:44px;-webkit-appearance:none;overflow:hidden}
+#in:focus{border-color:#3a6ea5}
+#send{flex:0 0 auto;width:44px;height:44px;border-radius:50%;background:#3a6ea5;border:0;padding:0;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+#send:disabled{background:#2c3138}
+#send:disabled svg path{stroke:#6e7681}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="head">
+    <div>
+      <div id="name">她</div>
+      <div id="state">正在连接…</div>
+    </div>
+    <form method="post" action="/logout" style="margin:0 0 0 auto"><button id="out" type="submit">退出</button></form>
+  </div>
+  <div id="list"></div>
+  <div id="bar">
+    <textarea id="in" rows="1" placeholder="说点什么…" autocomplete="off"></textarea>
+    <button id="send" type="button">发送</button>
+  </div>
+</div>
+<script>
+(function () {
+  var list = document.getElementById('list');
+  var input = document.getElementById('in');
+  var sendBtn = document.getElementById('send');
+  var stateEl = document.getElementById('state');
+  var busy = false;
+  var lastSeq = 0;   // 已经显示到记忆里的第几条，用来防重复、防漏
+
+  function make(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function nearBottom() {
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 90;
+  }
+  function scrollDown(force) {
+    if (force || nearBottom()) list.scrollTop = list.scrollHeight;
+  }
+
+  function addBubble(who, text) {
+    var row = make('div', 'row ' + (who === 'me' ? 'me' : 'her'));
+    var b;
+    if (text == null) b = make('div', 'bubble typing', '');
+    else b = make('div', 'bubble', text);
+    row.appendChild(b);
+    list.appendChild(row);
+    scrollDown(true);
+    return b;
+  }
+
+  // 一次给完的话，也一段段吐出来
+  function typewrite(el, text, done) {
+    el.className = 'bubble';
+    el.textContent = '';
+    var i = 0;
+    function step() {
+      i += 1;
+      el.textContent = text.substring(0, i);
+      scrollDown(false);
+      if (i >= text.length) { done(); return; }
+      setTimeout(step, 18);
+    }
+    step();
+  }
+
+  // 把"还没显示过的消息"取回来（自己在忙时也能取，用于发送前追平）
+  function pullHistory() {
+    return fetch('/history?after=' + lastSeq, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.msgs || !d.msgs.length) return;
+        for (var i = 0; i < d.msgs.length; i++) {
+          var m = d.msgs[i];
+          if (m.seq) lastSeq = m.seq;
+          addBubble(m.role === 'user' ? 'me' : 'her', m.content);
+        }
+      })
+      .catch(function () { });
+  }
+
+  // 定时问一句：电脑那边有没有新消息
+  function poll() {
+    if (busy || document.hidden) return;
+    pullHistory();
+  }
+
+  function loadHistory() {
+    fetch('/history', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) { stateEl.textContent = '连不上'; return; }
+        if (data.name) {
+          document.getElementById('name').textContent = data.name;
+          document.title = data.name;
+        }
+        var arr = Array.isArray(data) ? data : (data.msgs || []);
+        for (var i = 0; i < arr.length; i++) {
+          if (arr[i].seq) lastSeq = arr[i].seq;
+          addBubble(arr[i].role === 'user' ? 'me' : 'her', arr[i].content);
+        }
+        if (data.ready === false) {
+          stateEl.textContent = '还没准备好';
+          input.disabled = true;
+          sendBtn.disabled = true;
+          input.placeholder = '先在电脑上填一下她是谁';
+          var hint = addBubble('her', '（我还没被生出来…先在电脑上填一下我是谁吧）');
+          return;
+        }
+        stateEl.textContent = '在线';
+        scrollDown(true);
+      })
+      .catch(function () { stateEl.textContent = '连不上'; });
+  }
+
+  function autoGrow() {
+    input.style.height = 'auto';
+    input.style.height = Math.max(44, Math.min(input.scrollHeight, 110)) + 'px';
+  }
+
+  function finish() {
+    busy = false;
+    sendBtn.disabled = false;
+    scrollDown(true);
+  }
+
+  function doChat(text, b) {
+    fetch('/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ msg: text })
+    }).then(function (res) {
+      if (res.status === 401) { location.reload(); throw new Error('请重新登录'); }
+      if (res.status === 404) { location.reload(); throw new Error('notready'); }
+      if (!res.ok || !res.body) throw new Error('状态 ' + res.status);
+      var reader = res.body.getReader();
+      var dec = new TextDecoder('utf-8');
+      var buf = '';
+      var gotStream = false;
+      var finalText = '';
+      var gotErr = false;
+
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) return;
+          buf += dec.decode(r.value, { stream: true });
+          var parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (var i = 0; i < parts.length; i++) {
+            var line = parts[i];
+            if (line.indexOf('data: ') !== 0) continue;
+            try {
+              var obj = JSON.parse(line.substring(6));
+              if (obj.wait) {
+                stateEl.textContent = '稍等，她话还没说完…';
+              } else if (obj.t !== undefined) {
+                gotStream = true;
+                stateEl.textContent = '正在打字';
+                b.className = 'bubble';
+                b.textContent = obj.t;
+                scrollDown(false);
+              } else if (obj.final !== undefined) {
+                finalText = obj.final;
+              } else if (obj.err !== undefined) {
+                gotErr = true;
+                b.className = 'bubble';
+                b.textContent = '（' + obj.err + '）';
+              } else if (obj.done) {
+                if (obj.seq) lastSeq = obj.seq;
+              }
+            } catch (e) { }
+          }
+          return pump();
+        });
+      }
+
+      return pump().then(function () {
+        if (gotErr) { stateEl.textContent = '出错了'; finish(); return; }
+        if (finalText && !gotStream) {
+          stateEl.textContent = '正在打字';
+          typewrite(b, finalText, function () { stateEl.textContent = '在线'; finish(); });
+          return;
+        }
+        if (finalText) {
+          b.className = 'bubble';
+          b.textContent = finalText;
+          scrollDown(false);
+          stateEl.textContent = '在线';
+          finish();
+          return;
+        }
+        if (!b.textContent) { b.className = 'bubble'; b.textContent = '（她没有说话）'; }
+        stateEl.textContent = '在线';
+        finish();
+      });
+    }).catch(function (e) {
+      if (e && e.message === 'notready') return;
+      b.className = 'bubble';
+      b.textContent = '（出错了：' + (e && e.message ? e.message : e) + '）';
+      stateEl.textContent = '出错了';
+      finish();
+    });
+  }
+
+  function send() {
+    var text = input.value.trim();
+    if (!text || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    // 先把别人刚发的补齐，再发自己的（否则两边同时发会漏收一条）
+    pullHistory().then(function () {
+      input.value = '';
+      autoGrow();
+      addBubble('me', text);
+      var b = addBubble('her', null);
+      stateEl.textContent = '正在打字';
+      doChat(text, b);
+    });
+  }
+
+  input.addEventListener('input', autoGrow);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  sendBtn.addEventListener('click', send);
+
+  loadHistory();
+  setInterval(poll, 4000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) poll();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# 复制这个文件为 config.txt，然后改成你自己的路径
+
+# llama-server 的完整路径（llama.cpp 解压后里面那个）
+llamaServer=D:\llama.cpp\llama-server.exe
+
+# GGUF 模型文件的完整路径（推荐 Qwen2.5-7B-Instruct-abliterated Q4_K_M）
+model=D:\models\qwen2.5-7b-abliterated-q4km.gguf
+
+# 上下文长度，越大越吃显存。8GB 显卡建议 32768
+context=32768
