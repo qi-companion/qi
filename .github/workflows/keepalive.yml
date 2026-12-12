@@ -1,0 +1,15 @@
+name: supabase-keepalive
+on:
+  schedule:
+    - cron: '0 3 */2 * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" \
+            "https://juvmeiazdzlbqliiiuxg.supabase.co/rest/v1/messages?select=id&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
+          echo "HTTP $code"
+          [ "$code" -lt 500 ] || exit 1
